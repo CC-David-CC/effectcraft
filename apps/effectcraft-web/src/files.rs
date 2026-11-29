@@ -109,7 +109,10 @@ pub fn download(name: &str, data: &[u8]) -> Result<(), JsValue> {
 
 /// Engine file access (projects): reads from the table; writes go to the table (persisted) and
 /// download, except [`save_quietly`] saves.
-pub struct WebServices;
+#[derive(Default)]
+pub struct WebServices {
+    pub(crate) account_host: bool,
+}
 
 impl Services for WebServices {
     fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
@@ -127,6 +130,14 @@ impl Services for WebServices {
         Ok(data.to_vec())
     }
     fn write_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
+        if self.account_host
+            && std::path::Path::new(path)
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|ext| ["ecproj", "ecprojx", "xml"].iter().any(|candidate| ext.eq_ignore_ascii_case(candidate)))
+        {
+            return Err(std::io::Error::other("Save EffectCraft projects through the WebOS account window."));
+        }
         put(path, data.into());
         let quiet = {
             let mut q = QUIET.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -272,19 +283,42 @@ pub fn zip_store(entries: &[(String, Arc<[u8]>)]) -> Vec<u8> {
 
 /// Show the browser's file picker; `then` gets the picked files' table paths once they are read.
 pub fn pick(accept: &str, multiple: bool, then: impl FnOnce(Vec<String>) + 'static) -> Result<(), JsValue> {
+    pick_raw(accept, multiple, |picked| read_files(picked, then))
+}
+
+pub(crate) fn pick_raw(accept: &str, multiple: bool, then: impl FnOnce(Vec<web_sys::File>) + 'static) -> Result<(), JsValue> {
+    let input = file_input(accept, multiple)?;
+    open_picker(input, then);
+    Ok(())
+}
+
+pub(crate) fn choose_raw(accept: &str, multiple: bool, then: impl FnOnce(Result<Vec<web_sys::File>, String>) + 'static) {
+    match file_input(accept, multiple) {
+        Ok(input) => open_picker(input, move |files| then(Ok(files))),
+        Err(error) => then(Err(format!("Could not open the file picker: {error:?}"))),
+    }
+}
+
+fn file_input(accept: &str, multiple: bool) -> Result<web_sys::HtmlInputElement, JsValue> {
     let doc = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
     let input: web_sys::HtmlInputElement = doc.create_element("input")?.dyn_into()?;
     input.set_type("file");
     input.set_accept(accept);
     input.set_multiple(multiple);
+    Ok(input)
+}
+
+fn open_picker(input: web_sys::HtmlInputElement, then: impl FnOnce(Vec<web_sys::File>) + 'static) {
     let inp = input.clone();
-    let on_change = Closure::once_into_js(move || {
-        let Some(list) = inp.files() else { return };
-        read_files((0..list.length()).filter_map(|i| list.get(i)).collect(), then);
+    let complete = Closure::once_into_js(move || {
+        inp.set_onchange(None);
+        inp.set_oncancel(None);
+        let picked = inp.files().map(|list| (0..list.length()).filter_map(|i| list.get(i)).collect()).unwrap_or_default();
+        then(picked);
     });
-    input.add_event_listener_with_callback("change", on_change.unchecked_ref())?;
+    input.set_onchange(Some(complete.unchecked_ref()));
+    input.set_oncancel(Some(complete.unchecked_ref()));
     input.click();
-    Ok(())
 }
 
 /// Read browser files into the table (asynchronously); `then` gets their table paths.

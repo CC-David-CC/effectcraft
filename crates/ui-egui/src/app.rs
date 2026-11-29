@@ -130,6 +130,7 @@ impl EffectcraftApp {
             unpublished_viewports: vec![],
             pending_panel_raise: None,
             live_dock: Default::default(),
+            compact_panel: None,
             home_thumbs: Default::default(),
             home_thumb_saved: None,
             window_title: String::new(),

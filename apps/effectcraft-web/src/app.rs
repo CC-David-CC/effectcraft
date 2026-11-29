@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use effectcraft_engine::Session;
 
 use crate::startup::Startup;
-use crate::{api, audio, browse, config_file, diskcache, files, frames, persist, storage, worker};
+use crate::{account, account_port::AccountPort, api, audio, browse, config_file, diskcache, files, frames, persist, storage, worker};
 use effectcraft_ui_egui::EffectcraftApp;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -84,6 +84,7 @@ pub(crate) fn open_or_import(app: &mut EffectcraftApp, paths: Vec<String>) {
 /// The eframe app: the shared EffectCraft UI plus the browser host's per-frame duties.
 pub struct WebApp {
     pub app: EffectcraftApp,
+    account: Option<account::AccountView>,
     /// Keep the session snapshot (off with `?empty`; off with an explicit `"demo"` startup until
     /// the user's own work begins, see `demo_start`).
     pub persist: bool,
@@ -98,6 +99,11 @@ impl eframe::App for WebApp {
     /// Take dropped files out of `raw_input` before eframe can replay them on a hidden tab, read them asynchronously
     /// through `open_or_import`, then run the shared app's input hook.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if self.account.as_ref().is_some_and(account::AccountView::suspended) {
+            raw_input.events.clear();
+            raw_input.dropped_files.clear();
+            return;
+        }
         // Files dropped on the page are input: read them here, where the browser's drop event is
         // still the current pass's, not from a later (possibly logic-only) tick.
         //
@@ -106,7 +112,9 @@ impl eframe::App for WebApp {
         // import them again on every hidden logic tick.
         let dropped_files = std::mem::take(&mut raw_input.dropped_files);
         let dropped: Vec<web_sys::File> = dropped_files.iter().filter_map(|f| f.web_file().cloned()).collect();
-        if !dropped.is_empty() {
+        if let Some(account) = &self.account {
+            account.import_dropped(dropped);
+        } else if !dropped.is_empty() {
             files::read_files(dropped, |paths| post(move |app| open_or_import(app, paths)));
         }
         self.app.raw_input_hook(ctx, raw_input);
@@ -119,6 +127,12 @@ impl eframe::App for WebApp {
         let actions = ACTIONS.with(|a| std::mem::take(&mut *a.borrow_mut()));
         for f in actions {
             f(&mut self.app);
+        }
+        if let Some(account) = &mut self.account {
+            account.poll(&mut self.app, ctx);
+            if account.suspended() {
+                return;
+            }
         }
         self.app.tick(ctx, frame);
         // eframe on the web ignores `ViewportCommand::Title`: the tab title follows the open document here.
@@ -142,15 +156,24 @@ impl eframe::App for WebApp {
         api::set_info("gpu", json!({"compositor": self.app.gpu_adapter(), "viewerOnGpu": self.app.viewer_on_gpu()}));
         api::set_info("frameWorkers", frames::stats());
         // Settings ▸ Disk ▸ Disk Cache (frames in the Origin Private File System).
-        let d = &self.app.session.prefs.disk;
-        diskcache::configure(d.disk_cache_enabled, d.disk_cache_max_gb, storage::quota());
+        if self.account.is_none() {
+            let d = &self.app.session.prefs.disk;
+            diskcache::configure(d.disk_cache_enabled, d.disk_cache_max_gb, storage::quota());
+        }
         api::set_info("diskCache", diskcache::stats());
         self.app.finish_ime_logic(ctx);
+        if let Some(account) = &mut self.account
+            && let Err(error) = account.publish_state(&self.app)
+        {
+            self.app.ui.status = error;
+        }
         self.app.close_path(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.app.ui(ui, frame);
+        if !self.account.as_ref().is_some_and(account::AccountView::suspended) {
+            self.app.ui(ui, frame);
+        }
     }
 }
 
@@ -173,13 +196,20 @@ fn query_value(name: &str) -> Option<String> {
     query().and_then(|p| p.get(name))
 }
 
+pub(crate) fn account_host() -> bool {
+    query_value("host").as_deref() == Some("webos-account")
+}
+
 /// A session wired for the browser: media decoding from memory, expressions, scripting, Render
 /// Queue export to downloads, settings in browser storage, renders and analyses in workers.
 pub fn session() -> Session {
+    let account_host = account_host();
     let pool = Arc::new(effectcraft_media::MediaPool::new());
-    persist::register_media(&pool);
+    if !account_host {
+        persist::register_media(&pool);
+    }
     Session {
-        services: Arc::new(files::WebServices),
+        services: Arc::new(files::WebServices { account_host }),
         footage: pool.clone(),
         importer: Some(Arc::new(files::WebImporter { pool })),
         expr: Some(Arc::new(effectcraft_expr::Expressions)),
@@ -192,8 +222,8 @@ pub fn session() -> Session {
             worker::set_job_worker_gpu(!query_flag("nogpuworkers"));
             Arc::new(worker::WorkerOffload) as Arc<dyn effectcraft_engine::offload::Offload>
         }),
-        browser: Some(Arc::new(browse::WebBrowser)),
-        storage: Some(Arc::new(storage::WebStorage)),
+        browser: (!account_host).then(|| Arc::new(browse::WebBrowser) as Arc<dyn effectcraft_engine::media_browser::Browser>),
+        storage: (!account_host).then(|| Arc::new(storage::WebStorage) as Arc<dyn effectcraft_engine::storage::StorageHost>),
         ..Default::default()
     }
 }
@@ -218,22 +248,24 @@ fn install_hooks(app: &mut EffectcraftApp) {
     // Save a Copy) asks for the name, starting from the open project's (#2788): without asking,
     // Save As would replace the open project's file; Cancel cancels. A name that is already in
     // browser storage asks before replacing it, as the desktop's save dialogs do.
-    app.hooks.pick_save = Some(Box::new(|name: &str| {
-        let name = if name.is_empty() { "Untitled Project.ecproj" } else { name };
-        if !std::path::Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case("ecproj") || e.eq_ignore_ascii_case("ecprojx")) {
-            return Some(files::path_for(name));
-        }
-        let window = web_sys::window()?;
-        let typed = window.prompt_with_message_and_default("Save project as:", name).ok().flatten();
-        let typed = crate::store::typed_save_name(name, typed)?;
-        let path = files::path_for(&typed);
-        if files::get(&path).is_some() && !window.confirm_with_message(&format!("{typed} already exists. Replace it?")).unwrap_or(false) {
-            return None;
-        }
-        Some(path)
-    }));
+    app.hooks.pick_save = Some(Box::new(download_path));
     app.hooks.audio_device = Some(Box::new(audio::open));
     app.hooks.audio_devices = Some(Box::new(|| vec!["Browser default output".into()]));
+}
+
+pub(crate) fn download_path(name: &str) -> Option<String> {
+    let name = if name.is_empty() { "Untitled Project.ecproj" } else { name };
+    if !std::path::Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case("ecproj") || e.eq_ignore_ascii_case("ecprojx")) {
+        return Some(files::path_for(name));
+    }
+    let window = web_sys::window()?;
+    let typed = window.prompt_with_message_and_default("Save project as:", name).ok().flatten();
+    let typed = crate::store::typed_save_name(name, typed)?;
+    let path = files::path_for(&typed);
+    if files::get(&path).is_some() && !window.confirm_with_message(&format!("{typed} already exists. Replace it?")).unwrap_or(false) {
+        return None;
+    }
+    Some(path)
 }
 
 /// Entry point (called by the page's bootstrap script once the wasm module is instantiated).
@@ -248,32 +280,55 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
     let doc = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
     let canvas: web_sys::HtmlCanvasElement = doc.get_element_by_id(&canvas_id).ok_or("no canvas")?.dyn_into()?;
     install_canvas_shortcuts(&canvas);
-    let empty = query_flag("empty");
-    let home = query_flag("home");
+    let account_host = account_host();
+    let port = if account_host { Some(AccountPort::connect().map_err(|error| JsValue::from_str(&error))?) } else { None };
+    let empty = account_host || query_flag("empty");
+    let home = !account_host && query_flag("home");
     // Browser storage: settings, recent projects, imported media, saved projects, auto-saves and
     // the last session come back.
     // Monotonic (performance.now) rather than the wall clock: a system-time jump must not turn
     // the storage-load report negative or huge.
     let t0 = web_time::Instant::now();
-    let stored = match persist::load(&query_value("storage").unwrap_or_default()).await {
-        Ok(n) => n,
-        Err(e) => {
-            log::warn!("browser storage unavailable: {e}");
-            0
-        }
+    let (storage_backend, stored) = if account_host {
+        // The iframe's in-memory store starts empty. Never load standalone settings,
+        // project snapshots, imported media, folder handles or render caches.
+        ("memory".to_owned(), 0)
+    } else {
+        let entries = match persist::load(&query_value("storage").unwrap_or_default()).await {
+            Ok(n) => n,
+            Err(e) => {
+                log::warn!("browser storage unavailable: {e}");
+                0
+            }
+        };
+        (persist::backend(), entries)
     };
-    api::set_info("storage", json!({"backend": persist::backend(), "entries": stored, "loadMs": t0.elapsed().as_secs_f64() * 1000.0}));
+    api::set_info("storage", json!({"backend": storage_backend, "entries": stored, "loadMs": t0.elapsed().as_secs_f64() * 1000.0}));
     audio::install_unlock();
     // `./effectcraft-config.json`: what to open on load.
     // `?empty` and `?demo` decide by themselves, so they skip the request.
     let startup = if empty || query_flag("demo") { Startup::default() } else { config_file::startup().await };
     // An explicit `"demo"` start leaves the saved session alone until the user opens or edits something.
     let keep_session = !empty && startup.keeps_session();
-    browse::restore();
-    diskcache::init();
-    storage::refresh();
+    if !account_host {
+        browse::restore();
+        diskcache::init();
+        storage::refresh();
+    }
+    let (initial_session, started, missing) = if let Some(port) = &port {
+        match account::open(port, session()).await {
+            Ok((session, started, missing)) => (Some(session), Some(started), missing),
+            Err(error) => {
+                port.startup_failed(&error);
+                return Err(JsValue::from_str(&error));
+            }
+        }
+    } else {
+        (None, None, 0)
+    };
+    let ui_port = port.clone();
     let runner = eframe::WebRunner::new();
-    runner
+    let boot = runner
         .start(
             canvas,
             eframe::WebOptions::default(),
@@ -302,11 +357,16 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                         show_device_lost(&message, kept);
                     });
                 }
-                let mut session = session();
+                let mut session = initial_session.unwrap_or_else(session);
                 session.load_settings();
-                // Scripts in Scripts/Startup run before a project opens.
-                let _ = session.execute("file.runStartupScripts", json!({}));
-                let recovery = session.begin_recovery();
+                let recovery = if account_host {
+                    session.prefs.auto_save.enabled = false;
+                    None
+                } else {
+                    // Scripts in Scripts/Startup run before a project opens.
+                    let _ = session.execute("file.runStartupScripts", json!({}));
+                    session.begin_recovery()
+                };
                 // `?empty`: a blank project; `?demo`: the demo project; otherwise what the config's
                 // `startup` says (default: the last visit's project, the demo on a first visit).
                 let demo = query_flag("demo");
@@ -316,7 +376,9 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                 }
                 api::set_info("restored", json!(restored));
                 // The ScriptUI panels open on the last visit open again.
-                let _ = session.execute("window.restoreScriptPanels", json!({}));
+                if !account_host {
+                    let _ = session.execute("window.restoreScriptPanels", json!({}));
+                }
                 let mut app = EffectcraftApp::new(session);
                 app.set_gpu_failure_bridge(gpu_failures);
                 app.ui.start_screen = home;
@@ -324,6 +386,17 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                     app.offer_recovery(r);
                 }
                 install_hooks(&mut app);
+                let account = ui_port.map(|port| {
+                    port.wake_on(cc.egui_ctx.clone());
+                    let account = account::AccountView::new(port);
+                    app.hooks.account_project = Some(account.project_service());
+                    app.hooks.pick_files = Some(Box::new(account.media_picker()));
+                    app.hooks.file_dialog_async = Some(Box::new(account.file_dialog()));
+                    if missing > 0 {
+                        app.ui.status = format!("{missing} linked media files are unavailable in this account.");
+                    }
+                    account
+                });
                 // Viewer frames render in frame workers (`?frameworkers=N`, 0 or `?noworkers`:
                 // on the page's thread), each on its own WebGPU device where the browser has
                 // WebGPU in workers (`?nogpuworkers`: their CPU).
@@ -332,15 +405,26 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                     app.frames.set_remote(Some(Arc::new(frames::WebFrames::start(n, !query_flag("nogpuworkers")))));
                 }
                 app.frames.set_virtual_id(Arc::new(|path| files::STORE.file_identity(path)));
-                let (tx, rx) = std::sync::mpsc::channel();
-                api::set_sender(tx);
-                app = app.with_control(rx);
+                if !account_host {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    api::set_sender(tx);
+                    app = app.with_control(rx);
+                }
                 let backend = cc.wgpu_render_state.as_ref().map(|rs| format!("{:?}", rs.adapter.get_info().backend));
                 api::set_info("backend", json!(backend));
-                Ok(Box::new(WebApp { app, persist: keep_session, demo_start: !empty && !keep_session, document_title: String::new() }))
+                Ok(Box::new(WebApp { app, account, persist: keep_session, demo_start: !empty && !keep_session, document_title: String::new() }))
             }),
         )
-        .await?;
+        .await;
+    if let Err(error) = boot {
+        if let Some(port) = &port {
+            port.startup_failed(&persist::js_err(error.clone()));
+        }
+        return Err(error);
+    }
+    if let (Some(port), Some(started)) = (port, started) {
+        port.publish("started", started, None).map_err(|error| JsValue::from_str(&error))?;
+    }
     // Hide the loading message once the app runs.
     if let Some(el) = doc.get_element_by_id("loading") {
         el.remove();

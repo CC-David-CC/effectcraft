@@ -72,7 +72,7 @@ pub use app::{GPU_PREPARING, GpuBuild};
 #[cfg(test)]
 use app::{MAX_PENDING_SHOTS, SCREENSHOT_SETTLE_PASSES, SCREENSHOT_SETTLE_S, SCREENSHOT_TIMEOUT_S};
 pub use clock::AppClock;
-pub use hooks::{DialogDone, FileDialog, Hooks, SystemThemeFn};
+pub use hooks::{AccountProjectFn, AccountProjectRequest, DialogDone, FileDialog, Hooks, SystemThemeFn};
 pub use state::ShotTarget;
 
 /// The root surface geometry of the last completed (non-discarded) UI pass.
@@ -510,6 +510,8 @@ pub struct EffectcraftApp {
     pub(crate) pending_panel_raise: Option<PanelKind>,
     /// What the dock area keeps between frames.
     pub(crate) live_dock: dock_ui::LiveDock,
+    /// The upper panel while the compact workspace is visible. The saved desktop dock is independent.
+    compact_panel: Option<PanelKind>,
     /// Home screen: recent-project thumbnail textures by path (None = no thumbnail).
     pub(crate) home_thumbs: std::collections::HashMap<String, Option<egui::TextureHandle>>,
     /// The (project path, saved revision) whose thumbnail was stored last.

@@ -198,12 +198,14 @@ pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: V
         }
         if id == "help.docs" {
             match params["page"].as_str() {
-                Some("scripting") => app.dialog_state.workspace_reference = Some(("Scripting Help", include_str!("../../../../docs/control-protocol.md"))),
-                Some("expressions") => {
-                    app.dialog_state.workspace_reference = Some(("Expression Reference", include_str!("../../../../docs/scripting-parity.md")))
+                Some("scripting") => {
+                    app.dialog_state.workspace_reference = Some(("Scripting Help", include_str!(concat!(env!("OUT_DIR"), "/control-protocol.txt"))))
                 }
-                Some("effects") => app.dialog_state.workspace_reference = Some(("Effect Reference", include_str!("../../../../docs/effects.md"))),
-                Some("agents") => app.dialog_state.workspace_reference = Some(("Automation Reference", include_str!("../../../../docs/agents.md"))),
+                Some("expressions") => {
+                    app.dialog_state.workspace_reference = Some(("Expression Reference", include_str!(concat!(env!("OUT_DIR"), "/scripting-parity.txt"))))
+                }
+                Some("effects") => app.dialog_state.workspace_reference = Some(("Effect Reference", include_str!(concat!(env!("OUT_DIR"), "/effects.txt")))),
+                Some("agents") => app.dialog_state.workspace_reference = Some(("Automation Reference", include_str!(concat!(env!("OUT_DIR"), "/agents.txt")))),
                 _ => {
                     app.ui.start_screen = true;
                     app.ui.home_learn = true;

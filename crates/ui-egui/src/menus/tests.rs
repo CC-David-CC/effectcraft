@@ -1103,5 +1103,6 @@ fn workspace_help_keeps_the_reference_and_composition_in_the_editor() {
     invoke(&mut app, &egui::Context::default(), "help.docs", json!({"page":"effects"})).unwrap();
     let (title, text) = app.dialog_state.workspace_reference.unwrap();
     assert_eq!(title, "Effect Reference");
-    assert!(text.contains("Effect"));
+    assert!(text.contains("EffectCraft ships") && text.contains("3D Channel"));
+    assert!(!text.contains("<!--") && !text.contains("Regenerate:"));
 }

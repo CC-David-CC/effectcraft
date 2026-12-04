@@ -297,6 +297,9 @@ fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, re
 
 /// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.
 fn community_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
+    if app.hooks.account_project.is_some() {
+        return rx;
+    }
     let t = app.tokens;
     // The pill fits its label (icon, gap, text) with even padding: it was a fixed 104 px with the
     // text at its left, which left a wide gap on the right (#581).

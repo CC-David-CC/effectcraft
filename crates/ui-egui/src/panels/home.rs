@@ -283,6 +283,9 @@ fn rail_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, rail:
         }
         y += 38.0;
     }
+    if app.hooks.account_project.is_some() {
+        return;
+    }
     // Community links at the foot (below the pages when the window is short).
     let links = [
         (Icon::Chat, "Join the ArtCraft Discord", "help.discord"),

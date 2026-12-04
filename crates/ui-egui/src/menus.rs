@@ -42,3 +42,19 @@ pub struct UiCommand {
 
 #[cfg(test)]
 mod tests;
+
+/// Commands that leave the standalone editor for its project or distribution.
+pub(crate) fn standalone_action(id: &str) -> bool {
+    matches!(
+        id,
+        "help.discord"
+            | "help.website"
+            | "help.appPage"
+            | "help.github"
+            | "help.onlineTutorials"
+            | "help.reportIssue"
+            | "help.sibling"
+            | "app.checkForUpdates"
+            | "help.checkForUpdates"
+    )
+}

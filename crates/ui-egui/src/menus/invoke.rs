@@ -192,6 +192,27 @@ pub fn waits_on_dialog(result: &Value) -> bool {
 /// Execute a UI or engine command by id.
 pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
     crate::control::check_script_render(app, id)?;
+    if app.hooks.account_project.is_some() {
+        if super::standalone_action(id) {
+            return Err("This command is available in the standalone editor.".into());
+        }
+        if id == "help.docs" {
+            match params["page"].as_str() {
+                Some("scripting") => app.dialog_state.workspace_reference = Some(("Scripting Help", include_str!("../../../../docs/control-protocol.md"))),
+                Some("expressions") => {
+                    app.dialog_state.workspace_reference = Some(("Expression Reference", include_str!("../../../../docs/scripting-parity.md")))
+                }
+                Some("effects") => app.dialog_state.workspace_reference = Some(("Effect Reference", include_str!("../../../../docs/effects.md"))),
+                Some("agents") => app.dialog_state.workspace_reference = Some(("Automation Reference", include_str!("../../../../docs/agents.md"))),
+                _ => {
+                    app.ui.start_screen = true;
+                    app.ui.home_learn = true;
+                    app.ui.home_templates = false;
+                }
+            }
+            return Ok(Value::Null);
+        }
+    }
     if let Some(account) = app.hooks.account_project.as_ref() {
         use crate::AccountProjectRequest as Request;
         let action = match id {

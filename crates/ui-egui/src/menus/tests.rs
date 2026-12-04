@@ -25,10 +25,7 @@ fn hosted_project_commands_keep_the_native_composition_until_the_account_window_
         assert_eq!(invoke(&mut app, &ctx, command, params).unwrap(), json!({"dialog":"accountProject"}));
     }
     assert!(invoke(&mut app, &ctx, "file.incrementAndSave", json!({})).is_err());
-    assert_eq!(
-        *routed.borrow(),
-        [Request::New, Request::Open(Some("Video/Other.ecproj".into())), Request::Save, Request::SaveAs, Request::Close],
-    );
+    assert_eq!(*routed.borrow(), [Request::New, Request::Open(Some("Video/Other.ecproj".into())), Request::Save, Request::SaveAs, Request::Close],);
     assert_eq!(app.session.revision, revision);
     assert!(app.session.is_dirty() && app.session.path.is_none());
 }
@@ -1094,4 +1091,17 @@ fn a_picked_project_with_losses_asks_and_the_next_waits() {
     assert_eq!(app.dialog_state.aep_losses.queue, [intro]);
     assert!(app.session.project.items.is_empty(), "nothing imported before the answer");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn workspace_help_keeps_the_reference_and_composition_in_the_editor() {
+    let mut app = EffectcraftApp::new(effectcraft_engine::Session::default());
+    app.hooks.account_project = Some(Box::new(|_| Ok(())));
+    let items = menu_items(&app);
+    assert!(items.iter().all(|item| !standalone_action(&item.id)));
+    assert!(items.iter().any(|item| item.id == "help.docs"));
+    invoke(&mut app, &egui::Context::default(), "help.docs", json!({"page":"effects"})).unwrap();
+    let (title, text) = app.dialog_state.workspace_reference.unwrap();
+    assert_eq!(title, "Effect Reference");
+    assert!(text.contains("Effect"));
 }

@@ -15,6 +15,7 @@ pub use super::comp_settings::CompDraft;
 
 #[derive(Clone, Debug, Default)]
 pub struct DialogState {
+    pub(crate) workspace_reference: Option<(&'static str, &'static str)>,
     pub comp: CompDraft,
     /// The settings of the last composition made with New Composition (the next one starts
     /// from them, as in After Effects).
@@ -296,6 +297,15 @@ pub(crate) fn above_footer(ui: &mut egui::Ui, height: f32, footer: impl FnOnce(&
 }
 
 pub fn show(app: &mut EffectcraftApp, ctx: &egui::Context) {
+    if let Some((title, text)) = app.dialog_state.workspace_reference {
+        let mut open = true;
+        egui::Window::new(title).open(&mut open).default_width(640.0).vscroll(true).show(ctx, |ui| {
+            ui.add(egui::Label::new(text).wrap().selectable(true));
+        });
+        if !open {
+            app.dialog_state.workspace_reference = None;
+        }
+    }
     let Some(d) = app.dialog else { return };
     let t = app.tokens;
     match d {
@@ -364,7 +374,7 @@ fn about(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
                 ui.allocate_ui(vec2(ui.available_width(), h), |ui| {
                     ui.set_max_height(h);
                     if tab == 1 {
-                        crate::credits::contributors_ui(ui, &mut app.auto);
+                        crate::credits::contributors_ui(ui, &mut app.auto, app.hooks.account_project.is_none());
                     } else {
                         crate::credits::models_ui(ui);
                     }
@@ -408,6 +418,9 @@ fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut
     );
     ui.add_space(12.0);
     ui.label(tr("A clean-room, open-source compositor for motion graphics and visual effects: native on macOS, Windows and Linux, and in the browser. Part of the ArtCraft family of creative apps."));
+    if app.hooks.account_project.is_some() {
+        return;
+    }
     ui.add_space(14.0);
     let links: [(Icon, &str, &str, &'static str); 4] = [
         (Icon::Chat, "Join the ArtCraft Discord", effectcraft_engine::links::DISCORD, "help.discord"),

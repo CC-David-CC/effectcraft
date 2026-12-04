@@ -144,6 +144,7 @@ pub(crate) fn entry_enabled(app: &EffectcraftApp, e: &MenuEntry) -> bool {
 pub fn menu_items(app: &EffectcraftApp) -> Vec<MenuItem> {
     effectcraft_engine::menus::entries()
         .into_iter()
+        .filter(|(_, entry)| app.hooks.account_project.is_none() || !super::standalone_action(&entry.command))
         .map(|(path, e)| MenuItem {
             id: e.command.clone(),
             label: entry_label(app, e),

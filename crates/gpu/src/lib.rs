@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! The EffectCraft GPU compositor (Mercury GPU Acceleration's counterpart), on wgpu compute
 //! shaders: Metal, Vulkan, Direct3D 12 and WebGPU.
 //!

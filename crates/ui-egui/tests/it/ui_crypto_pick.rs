@@ -649,8 +649,11 @@ fn picks_on_the_gpu_viewer() {
         .wgpu_setup(setup)
         .with_context_setup(effectcraft_ui_egui::framework::install_headless)
         .build_eframe(|_| app);
+    // CPU frames can settle before the compositor worker has finished on a cold shader cache.
+    crate::ui_gpu::wait_for_compositor(&mut h);
     settle(&mut h);
     if h.state().gpu_adapter().is_none() {
+        assert_ne!(std::env::var("EFFECTCRAFT_REQUIRE_GPU").as_deref(), Ok("1"), "GPU viewer required on {adapter}");
         eprintln!("the viewer stayed on the CPU ({adapter}): skipping");
         return;
     }

@@ -438,7 +438,12 @@ impl EffectcraftApp {
             panels::home::show(self, &mut child, body);
             return;
         }
-        if body.width() <= 800.0 && body.height() >= 280.0 && self.ui.dock.layout().floating.is_empty() && self.ui.maximized.is_none() {
+        if self.hooks.account_project.is_some()
+            && body.width() <= 800.0
+            && body.height() >= 280.0
+            && self.ui.dock.layout().floating.is_empty()
+            && self.ui.maximized.is_none()
+        {
             self.compact_workspace(ui, body);
             return;
         }

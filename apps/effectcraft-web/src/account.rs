@@ -74,6 +74,13 @@ impl AccountView {
                     done(Ok(crate::app::download_path(&default).into_iter().collect()));
                     return;
                 }
+                FileDialog::Script { .. } | FileDialog::ScriptFolder { .. } | FileDialog::ScriptSave { .. } => {
+                    // ScriptUI expects paths on a local filesystem. As in the browser
+                    // host without a picker, signal cancellation. Account project and
+                    // media permissions do not grant scripts access to Files.
+                    done(Ok(Vec::new()));
+                    return;
+                }
                 FileDialog::Folder | FileDialog::OpenProject => {
                     done(Err("Use Files to choose an account folder or project.".into()));
                     return;

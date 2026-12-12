@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! Background caching benchmark: how fast the RAM preview fills a comp, and where the time goes.
 //!
 //! `cargo run --release -p effectcraft-ui-egui --example cache_bench -- [options]`

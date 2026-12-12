@@ -68,6 +68,6 @@ fn timeline_shift_p_reveals_instead_of_adding_a_text_animator() {
     h.state_mut().ui.focused = effectcraft_ui_egui::dock::PanelKind::Timeline;
     h.event(Event::Key { key: Key::P, physical_key: Some(Key::P), pressed: true, repeat: false, modifiers: Modifiers::SHIFT });
     h.step();
-    assert!(h.state().ui.timeline.reveal.contains(&"position".to_string()));
+    assert!(h.state().ui.timeline.reveal.iter().any(|item| item == "position"));
     assert!(h.state().ui.status.is_empty());
 }

@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! Render Queue benchmark (#3335): a 1080p 32 bpc job on the GPU, the CPU or the measured choice.
 //!
 //! `cargo run --release -p effectcraft-ui-egui --example rq_bench -- [options]`

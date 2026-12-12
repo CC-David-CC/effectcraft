@@ -179,7 +179,7 @@ fn search_filters_layers_and_reveals_matching_properties() {
     let rows = labels(&app);
     assert_eq!(rows[0], "Box");
     assert!(rows.iter().any(|r| r.trim() == ">Effects") && rows.iter().any(|r| r.trim() == "Blurriness"), "{rows:?}");
-    assert!(!rows.contains(&"Plate".to_string()));
+    assert!(!rows.iter().any(|item| item == "Plate"));
     // Nothing matches → no rows.
     app.ui.timeline.search = "zzz".into();
     assert!(labels(&app).is_empty());

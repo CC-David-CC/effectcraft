@@ -319,8 +319,8 @@ fn renamed_label_shows_in_the_label_menu() {
     let mut app = EffectcraftApp::new(effectcraft_engine::Session::default());
     app.set_pref("labels.1.name", json!("Sunflower")).unwrap();
     let labels: Vec<String> = menu_items(&app).into_iter().filter(|i| i.id == "edit.label").map(|i| i.label).collect();
-    assert!(labels.contains(&"Sunflower".to_string()), "{labels:?}");
-    assert!(!labels.contains(&"Yellow".to_string()));
+    assert!(labels.iter().any(|item| item == "Sunflower"), "{labels:?}");
+    assert!(!labels.iter().any(|item| item == "Yellow"));
 }
 
 /// Saving anything but a project asks the save dialog for that file's extension (#293): the

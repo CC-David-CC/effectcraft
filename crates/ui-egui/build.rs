@@ -12,7 +12,15 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 fn main() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contributors");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    for name in ["effects", "scripting-parity", "control-protocol", "agents"] {
+        let path = root.join("docs").join(format!("{name}.md"));
+        println!("cargo::rerun-if-changed={}", path.display());
+        let source = std::fs::read_to_string(&path).expect("reading the bundled editor reference");
+        std::fs::write(output.join(format!("{name}.txt")), reference_text(&source)).expect("writing the bundled editor reference");
+    }
+    let dir = root.join("contributors");
     let json = read(&dir.join("contributors.json"), "the About window shows no contributors", |t| serde_json::from_str::<Value>(t).map_err(|e| e.to_string()))
         .unwrap_or(Value::Null);
     let people =
@@ -21,6 +29,27 @@ fn main() {
     if let Err(e) = std::fs::write(&out, generate(&json, &people)) {
         println!("cargo::warning=writing {}: {e}", out.display());
     }
+}
+
+/// Render headings and omit the Markdown source's authoring comments in the text viewer.
+fn reference_text(source: &str) -> String {
+    let mut text = String::new();
+    let mut comment = false;
+    let mut code = false;
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if !code && (comment || trimmed.starts_with("<!--")) {
+            comment = !trimmed.contains("-->");
+            continue;
+        }
+        if trimmed.starts_with("```") {
+            code = !code;
+            continue;
+        }
+        let line = if !code && trimmed.starts_with('#') { trimmed.trim_start_matches('#').strip_prefix(' ').unwrap_or(line) } else { line };
+        let _ = writeln!(text, "{line}");
+    }
+    text
 }
 
 fn read<T>(path: &std::path::Path, fallback: &str, parse: impl Fn(&str) -> Result<T, String>) -> Option<T> {

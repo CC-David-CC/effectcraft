@@ -1159,3 +1159,14 @@ fn shape_header_drop_keeps_resolved_same_parent_index_and_suppresses_noop() {
         assert_eq!(moved.props.find_group(nested).unwrap().children.iter().map(Node::uid).collect::<Vec<_>>(), vec![path_uid, stroke_uid, moving]);
     }
 }
+
+#[test]
+fn narrow_timeline_reserves_room_for_scrubbing_beside_named_layers() {
+    let state = crate::state::TimelineState::default();
+    for width in [320.0, 390.0, 700.0] {
+        let outline = outline_width(width, Vis::of(&state));
+        let ruler = width - outline - GUTTER_W;
+        assert!(outline > 100.0 && ruler > outline);
+    }
+    assert!(outline_width(1500.0, Vis::of(&state)) > outline_width(700.0, Vis::of(&state)));
+}

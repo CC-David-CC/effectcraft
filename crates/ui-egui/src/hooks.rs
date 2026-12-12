@@ -45,6 +45,19 @@ impl FileDialog {
 /// #3084); the host catches that and answers with the error instead of taking the app down.
 pub type DialogDone = Box<dyn FnOnce(Result<Vec<String>, String>) + Send>;
 
+/// Native project actions whose completion is owned by the WebOS account window.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AccountProjectRequest {
+    New,
+    Demo,
+    Open(Option<String>),
+    Save,
+    SaveAs,
+    Close,
+}
+
+pub type AccountProjectFn = Box<dyn Fn(AccountProjectRequest) -> Result<(), String>>;
+
 /// Host hooks provided by the native app (file pickers etc.).
 #[derive(Default)]
 pub struct Hooks {
@@ -79,6 +92,8 @@ pub struct Hooks {
     /// Scripts' file dialogs use it where [`Hooks::file_dialog_async`] isn't set (Windows); without
     /// it they fall back to the pickers above.
     pub pick_file_dialog: Option<Box<dyn Fn(FileDialog) -> Vec<String>>>,
+    /// Route project lifetime and saves to the account window before standalone dialogs run.
+    pub account_project: Option<AccountProjectFn>,
     /// Tells the user the graphics device was lost and the window is closing, once. `saved` is
     /// the auto-save of unsaved changes (`None`: nothing was unsaved), its path or why it failed.
     pub device_lost: Option<Box<dyn Fn(Option<Result<String, String>>)>>,

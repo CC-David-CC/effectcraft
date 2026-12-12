@@ -151,7 +151,24 @@ fn menu_nodes(
     nav: &mut crate::menu_keys::Nav,
     depth: usize,
 ) {
+    let hosted = app.hooks.account_project.is_some();
+    let mut visible = false;
+    let mut separator = false;
     for n in nodes {
+        if hosted {
+            if matches!(n, MenuNode::Item(entry) if super::standalone_action(&entry.command)) {
+                continue;
+            }
+            if matches!(n, MenuNode::Separator) {
+                separator = visible;
+                continue;
+            }
+            if separator {
+                ui.separator();
+                separator = false;
+            }
+            visible = true;
+        }
         match n {
             MenuNode::Separator => {
                 ui.separator();

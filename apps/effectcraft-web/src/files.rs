@@ -131,7 +131,9 @@ impl Services for WebServices {
     }
     fn write_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
         if self.account_host
-            && std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str)
+            && std::path::Path::new(path)
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
                 .is_some_and(|ext| ["ecproj", "ecprojx", "xml"].iter().any(|candidate| ext.eq_ignore_ascii_case(candidate)))
         {
             return Err(std::io::Error::other("Save EffectCraft projects through the WebOS account window."));

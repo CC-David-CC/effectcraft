@@ -7,6 +7,7 @@
 //! Modules are added stage by stage, each checked against reference tensors produced by
 //! `tools/sam2_reference.py`.
 #![cfg(not(target_arch = "wasm32"))]
+#![recursion_limit = "256"]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::fmt;

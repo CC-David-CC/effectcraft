@@ -283,11 +283,7 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
     let canvas: web_sys::HtmlCanvasElement = doc.get_element_by_id(&canvas_id).ok_or("no canvas")?.dyn_into()?;
     install_canvas_shortcuts(&canvas);
     let account_host = account_host();
-    let port = if account_host {
-        Some(AccountPort::connect().map_err(|error| JsValue::from_str(&error))?)
-    } else {
-        None
-    };
+    let port = if account_host { Some(AccountPort::connect().map_err(|error| JsValue::from_str(&error))?) } else { None };
     let empty = account_host || query_flag("empty");
     let home = !account_host && query_flag("home");
     // Browser storage: settings, recent projects, imported media, saved projects, auto-saves and

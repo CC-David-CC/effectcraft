@@ -1,8 +1,16 @@
 //! WebOS account project startup and the browser's immutable media table.
 
-use std::{cell::{Cell, RefCell}, collections::BTreeSet, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    rc::Rc,
+};
 
-use effectcraft_engine::{Session, cmd::PreparedAccountSave, project::{Footage, FootageKind, ItemKind}};
+use effectcraft_engine::{
+    Session,
+    cmd::PreparedAccountSave,
+    project::{Footage, FootageKind, ItemKind},
+};
 use effectcraft_ui_egui::{AccountProjectFn, AccountProjectRequest, DialogDone, EffectcraftApp, FileDialog};
 use serde_json::{Value, json};
 use wasm_bindgen::JsValue;
@@ -355,9 +363,10 @@ impl AccountView {
                     "dirty":app.session.is_dirty(),
                 })),
                 _ if self.busy() || Self::unfinished(app) => Err("Finish the pending EffectCraft edit first.".into()),
-                "comp.new" if fields.len() == 3
-                    && fields.get("name").and_then(Value::as_str).is_some_and(|name| !name.trim().is_empty() && name.len() <= 128)
-                    && ["width", "height"].iter().all(|key| fields.get(*key).and_then(Value::as_u64).is_some_and(|n| (1..=8192).contains(&n))) =>
+                "comp.new"
+                    if fields.len() == 3
+                        && fields.get("name").and_then(Value::as_str).is_some_and(|name| !name.trim().is_empty() && name.len() <= 128)
+                        && ["width", "height"].iter().all(|key| fields.get(*key).and_then(Value::as_u64).is_some_and(|n| (1..=8192).contains(&n))) =>
                 {
                     effectcraft_ui_egui::menus::invoke(app, ctx, &command, args)
                 }
@@ -506,8 +515,7 @@ async fn store_originals(port: &AccountPort, picked: Vec<web_sys::File>) -> Resu
 }
 
 fn original_name(name: &str) -> bool {
-    !name.trim().is_empty() && name.len() <= 255 && !matches!(name, "." | "..")
-        && !name.chars().any(|c| matches!(c, '/' | '\\') || c.is_control())
+    !name.trim().is_empty() && name.len() <= 255 && !matches!(name, "." | "..") && !name.chars().any(|c| matches!(c, '/' | '\\') || c.is_control())
 }
 
 fn original_parts(path: &str) -> Option<(&str, &str)> {

@@ -85,12 +85,7 @@ pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"path": path, "savedBy": saved_by, "repaired": repaired}))
 }
 
-fn warn_open_compatibility(
-    s: &mut Session,
-    repaired: &[String],
-    refused: &[(ItemId, String, crate::doc_path::NotFollowed)],
-    saved_by: Option<&str>,
-) {
+fn warn_open_compatibility(s: &mut Session, repaired: &[String], refused: &[(ItemId, String, crate::doc_path::NotFollowed)], saved_by: Option<&str>) {
     // Values past the limits (a corrupt or hostile file) were brought within them (#788).
     if !repaired.is_empty() {
         let more = repaired.len().saturating_sub(3);
@@ -184,10 +179,9 @@ impl Session {
             return Err(EngineError::Other("Choose an account EffectCraft project.".into()));
         }
         check_account_size(bytes)?;
-        let text = std::str::from_utf8(bytes)
-            .map_err(|_| EngineError::Other("This is not a text EffectCraft project.".into()))?;
-        let (project, repaired) = Project::from_json_repaired(text)
-            .map_err(|error| EngineError::Other(format!("This is not an EffectCraft project: {error}")))?;
+        let text = std::str::from_utf8(bytes).map_err(|_| EngineError::Other("This is not a text EffectCraft project.".into()))?;
+        let (project, repaired) =
+            Project::from_json_repaired(text).map_err(|error| EngineError::Other(format!("This is not an EffectCraft project: {error}")))?;
         let view = effectcraft_project::saved_view(text);
 
         self.replace_project(project, path.map(str::to_owned));
